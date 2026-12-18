@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { setCookie } from 'hono/cookie';
 import { validator } from 'hono/validator';
 import { db } from './db.js';
 import { hashPassword } from './password.js';
 import { users } from './schema.js';
+import { createSession } from './session.js';
 
 export const auth = new Hono();
 
@@ -35,6 +37,15 @@ auth.post('/signup', validator('json', (value, c) => {
   if (!user) {
     return c.json({ error: 'このメールアドレスは登録済みです' }, 409);
   }
+
+  const session = createSession(user.id);
+  setCookie(c, 'session_token', session.token, {
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    expires: new Date(session.expiresAt),
+  });
 
   return c.json({ user }, 201);
 });

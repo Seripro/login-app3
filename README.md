@@ -61,7 +61,7 @@ API起動時にはテーブルの作成・変更を行わない。再起動し�
 `node:sqlite`はデフォルトで外部キー制約を有効にしている。
 
 日時の列（`createdAt`・`expiresAt`）には`Date.now()`と同じミリ秒単位の
-Unix時刻を保存する。セッションの登録処理は次の段階で追加する。
+Unix時刻を保存する。
 DBファイルは`.gitignore`の`data/`でGit管理から除外している。
 
 ## 3. パスワードのハッシュ化とユーザー登録
@@ -75,7 +75,7 @@ curl -i http://127.0.0.1:3000/api/auth/signup \
 ```
 
 成功すると`201`と`{"user":{"id":"...","email":"taro@example.com"}}`が返る。
-この段階ではユーザー登録だけを行い、ログイン状態にはしない。
+登録後はセッションを発行し、`Set-Cookie`ヘッダーを返す。
 
 処理は`server/auth.ts`から`server/password.ts`の順に追える。
 
@@ -88,14 +88,49 @@ curl -i http://127.0.0.1:3000/api/auth/signup \
 
 入力不備は`400`、メールアドレスの重複は`409`を返す。
 重複はDBのユニーク制約と`onConflictDoNothing`で扱う。
-ログイン用の照合処理、セッション、Cookieはまだ追加していない。
+ログイン用のパスワード照合処理はまだ追加していない。
+
+## 4. セッション発行とCookie
+
+ユーザー登録後、`server/auth.ts`から`server/session.ts`の`createSession`を呼ぶ。
+
+1. ランダムな32バイトを作り、16進数文字列のトークンにする。
+2. トークンをSHA-256でハッシュ化し、ユーザーIDと有効期限と一緒にDBへ保存する。
+3. 元のトークンを`session_token` Cookieとしてブラウザに渡す。有効期限は7日間。
+
+```text
+ブラウザのCookie      DBのsessionsテーブル
+session_token        userId / tokenHash / expiresAt
+（元のトークン）        （トークンのハッシュ）
+```
+
+Cookieの`HttpOnly`はJavaScriptからの読み取りを禁止し、`SameSite=Lax`は
+クロスサイトでの送信を制限する。`Path=/`でアプリ全体に送信し、
+`NODE_ENV=production`では`Secure`を付けてHTTPSでのみ送信する。
+ローカル開発はHTTPなので`Secure`を付けない。
+
+Cookieの期限とDBの`expiresAt`には同じ時刻を設定している。
+レスポンスのJSONにはトークンを含めない。
+Cookieの設定には[HonoのCookieヘルパー](https://hono.dev/docs/helpers/cookie)を使う。
+
+curlでもCookieを保存できる。登録済みのメールアドレスは`409`になるため、
+必要に応じて例のメールアドレスを変更する。
+
+```sh
+curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"hanako@example.com","password":"learning-password"}'
+```
+
+この段階では発行・保存までを実装している。
+受け取ったCookieから本人を確認するAPIは、後続の段階で追加する。
 
 ## 今後の実装順
 
 1. Honoの起動（実装済み）
 2. SQLiteのusers・sessionsテーブル（実装済み）
 3. パスワードのハッシュ化とユーザー登録（実装済み）
-4. セッション発行とCookie
+4. セッション発行とCookie（実装済み）
 5. ログイン
 6. セッション検証と本人情報の取得
 7. ログアウト
