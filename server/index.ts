@@ -1,8 +1,10 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import './db.js';
+import { auth } from './auth.js';
 
 const app = new Hono();
+
+app.route('/api/auth', auth);
 
 app.get('/api/health', (c) => {
   return c.json({ ok: true });
