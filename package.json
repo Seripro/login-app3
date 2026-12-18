@@ -4,14 +4,17 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch server/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:push": "drizzle-kit push"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
+    "drizzle-orm": "^1.0.0-rc.6",
     "hono": "^5.0.3"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "drizzle-kit": "^1.0.0-rc.6",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
