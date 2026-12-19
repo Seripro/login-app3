@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { csrf } from "hono/csrf";
 import { validator } from "hono/validator";
 import { db } from "./db.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { users } from "./schema.js";
-import { createSession, getSessionUser } from "./session.js";
+import { createSession, deleteSession, getSessionUser } from "./session.js";
 
 export const auth = new Hono();
 
@@ -98,4 +99,22 @@ auth.get("/me", (c) => {
   }
 
   return c.json({ user });
+});
+
+auth.post("/logout", csrf(), (c) => {
+  c.header("Cache-Control", "no-store");
+
+  const token = getCookie(c, "session_token");
+  if (token) {
+    deleteSession(token);
+  }
+
+  deleteCookie(c, "session_token", {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+
+  return c.body(null, 204);
 });

@@ -36,3 +36,9 @@ export function getSessionUser(token: string) {
     ))
     .get();
 }
+
+export function deleteSession(token: string) {
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+
+  db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
+}
