@@ -1,74 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
-
-type User = { id: string; email: string };
+import { useState, type FormEvent } from "react";
+import { useAuth } from "./AuthProvider";
 
 export function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
+  const { user, loading, pending, error, login, signup, logout, clearError } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    async function restoreSession() {
-      try {
-        const response = await fetch("/api/auth/me");
-        if (response.status === 401) {
-          setUser(null);
-          return;
-        }
-        if (!response.ok) throw new Error("セッション取得失敗");
-        const data = await response.json();
-        setUser(data.user);
-      } catch {
-        setError("ログイン状態を確認できません。APIサーバーを確認して再読み込みしてください。");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    void restoreSession();
-  }, []);
 
   async function submitCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPending(true);
-    setError("");
-
-    try {
-      const response = await fetch(`/api/auth/${mode}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setError(data.error);
-        return;
-      }
-      setUser(data.user);
+    const success = mode === "login"
+      ? await login(email, password)
+      : await signup(email, password);
+    if (success) {
       setPassword("");
-    } catch {
-      setError("処理に失敗しました。APIサーバーを確認して再度お試しください。");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function logout() {
-    setPending(true);
-    setError("");
-
-    try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error("ログアウト失敗");
-      setUser(null);
-    } catch {
-      setError("ログアウトできませんでした。再度お試しください。");
-    } finally {
-      setPending(false);
     }
   }
 
@@ -123,7 +68,7 @@ export function App() {
             disabled={pending}
             onClick={() => {
               setMode(mode === "login" ? "signup" : "login");
-              setError("");
+              clearError();
             }}
           >
             {mode === "login" ? "ユーザー登録へ" : "ログインへ"}

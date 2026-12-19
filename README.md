@@ -213,11 +213,10 @@ npm run dev:client
 ブラウザで`http://127.0.0.1:5173`を開く。
 登録・ログイン・ログアウトを操作でき、再読み込みすると`/me`で状態を復元する。
 
-読む順番は`client/main.tsx` → `client/App.tsx`。
-認証の状態とAPI通信は、まだ`App.tsx`の中にまとめている。
+画面は`client/App.tsx`、認証の状態とAPI通信は`client/AuthProvider.tsx`にある。
 
 - `useEffect`で起動時に`/me`を呼ぶ。`401`は未ログイン、通信失敗はエラーとして扱う。
-- `submitCredentials`で登録またはログインし、返されたユーザー情報を`useState`に入れる。
+- `submitCredentials`から`useAuth()`の`login`または`signup`を呼び、ユーザー情報を更新する。
 - `logout`でセッションを削除し、成功後にReact側のユーザー情報も消す。
 - 通信中は操作を無効にし、入力不備などはAPIからのメッセージを表示する。
 
@@ -234,7 +233,43 @@ npm run build
 ```
 
 `dist/`に画面のビルド結果を出力する。配信環境の設定はこの段階では含めない。
-`AuthProvider`・Context・`useAuth`への切り出しは次の段階で行う。
+
+## 9. AuthProviderとuseAuthによる状態共有
+
+読む順番は`client/main.tsx` → `client/AuthProvider.tsx` → `client/App.tsx`。
+
+`main.tsx`で`App`を`AuthProvider`で囲み、配下のコンポーネントから
+同じ認証状態を読めるようにする。
+
+```text
+AuthProvider（認証の状態とAPI通信を持つ）
+  └ App（useAuthで値と関数を受け取る）
+```
+
+`AuthProvider.tsx`の役割は次のとおり。
+
+1. `createContext`で共有する値の型を定義する。
+2. `AuthProvider`の`useState`でユーザー・初期確認中・通信中・エラーを管理する。
+3. 起動時の`/me`、登録、ログイン、ログアウトのAPI通信を行う。
+4. `AuthContext.Provider`の`value`で状態と操作関数を配下へ渡す。
+5. `useAuth`で`useContext(AuthContext)`を呼び、その値を読み取る。
+
+画面では次のように使う。
+
+```tsx
+const { user, loading, pending, error, login, signup, logout, clearError } = useAuth();
+```
+
+`login`と`signup`は成功時に`true`、失敗時に`false`を返す。
+画面は成功後にパスワード欄を空にする。入力値やフォームのモードは
+`App.tsx`に残しており、Contextでは共有しない。
+
+同じProviderの配下なら、別のコンポーネントでも`useAuth()`で同じ値を読める。
+状態が変わると、読み取っているコンポーネントの表示も更新される。
+参考: [ReactのuseContext](https://react.dev/reference/react/useContext)
+
+Contextが保存しているのはメモリ上のユーザー情報で、リロード後は`/me`で復元する。
+APIへのアクセスを許可する判断は、引き続きHono側で行う。
 
 ## 今後の実装順
 
@@ -246,6 +281,6 @@ npm run build
 6. セッション検証と本人情報の取得（実装済み）
 7. ログアウト（実装済み）
 8. Reactの画面とAPI通信（実装済み）
-9. AuthProviderとuseAuthによる状態共有
+9. AuthProviderとuseAuthによる状態共有（実装済み）
 
 各段階で動作を確認してから次に進む。
