@@ -202,6 +202,40 @@ DBのセッションも削除する。他のブラウザなどで発行したセ
 ブラウザの同一オリジンからのfetchでは送信元のヘッダーが自動で付く。
 curlでは上の例のように`Origin`を指定する。
 
+## 8. Reactの画面とAPI通信
+
+APIサーバーを`npm run dev`で起動し、別のターミナルで画面を起動する。
+
+```sh
+npm run dev:client
+```
+
+ブラウザで`http://127.0.0.1:5173`を開く。
+登録・ログイン・ログアウトを操作でき、再読み込みすると`/me`で状態を復元する。
+
+読む順番は`client/main.tsx` → `client/App.tsx`。
+認証の状態とAPI通信は、まだ`App.tsx`の中にまとめている。
+
+- `useEffect`で起動時に`/me`を呼ぶ。`401`は未ログイン、通信失敗はエラーとして扱う。
+- `submitCredentials`で登録またはログインし、返されたユーザー情報を`useState`に入れる。
+- `logout`でセッションを削除し、成功後にReact側のユーザー情報も消す。
+- 通信中は操作を無効にし、入力不備などはAPIからのメッセージを表示する。
+
+Cookieはブラウザが保存・送信するため、Reactでトークンを読み書きしない。
+`fetch`は`/api/auth/...`という相対パスで呼び、`vite.config.ts`のプロキシが
+APIサーバーへ転送する。ブラウザからは同一オリジンへの通信になる。
+`changeOrigin: false`でHostを維持し、HonoのCSRF検証でOriginと一致させる。
+参考: [Viteのプロキシ設定](https://vite.dev/config/server-options.html#server-proxy)
+
+ビルド確認:
+
+```sh
+npm run build
+```
+
+`dist/`に画面のビルド結果を出力する。配信環境の設定はこの段階では含めない。
+`AuthProvider`・Context・`useAuth`への切り出しは次の段階で行う。
+
 ## 今後の実装順
 
 1. Honoの起動（実装済み）
@@ -211,7 +245,7 @@ curlでは上の例のように`Origin`を指定する。
 5. ログイン（実装済み）
 6. セッション検証と本人情報の取得（実装済み）
 7. ログアウト（実装済み）
-8. Reactの画面とAPI通信
+8. Reactの画面とAPI通信（実装済み）
 9. AuthProviderとuseAuthによる状態共有
 
 各段階で動作を確認してから次に進む。
