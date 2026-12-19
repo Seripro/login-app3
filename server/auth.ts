@@ -1,51 +1,85 @@
-import { randomUUID } from 'node:crypto';
-import { Hono } from 'hono';
-import { setCookie } from 'hono/cookie';
-import { validator } from 'hono/validator';
-import { db } from './db.js';
-import { hashPassword } from './password.js';
-import { users } from './schema.js';
-import { createSession } from './session.js';
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { setCookie } from "hono/cookie";
+import { validator } from "hono/validator";
+import { db } from "./db.js";
+import { hashPassword, verifyPassword } from "./password.js";
+import { users } from "./schema.js";
+import { createSession } from "./session.js";
 
 export const auth = new Hono();
 
-auth.post('/signup', validator('json', (value, c) => {
-  const email = typeof value?.email === 'string' ? value.email.trim().toLowerCase() : '';
+const validateCredentials = validator("json", (value, c) => {
+  const email =
+    typeof value?.email === "string" ? value.email.trim().toLowerCase() : "";
   const password = value?.password;
 
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return c.json({ error: 'メールアドレスを入力してください' }, 400);
+    return c.json({ error: "メールアドレスを入力してください" }, 400);
   }
-  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
-    return c.json({ error: 'パスワードは8〜128文字で入力してください' }, 400);
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    password.length > 128
+  ) {
+    return c.json({ error: "パスワードは8〜128文字で入力してください" }, 400);
   }
 
   return { email, password };
-}), async (c) => {
-  const { email, password } = c.req.valid('json');
+});
+
+auth.post("/signup", validateCredentials, async (c) => {
+  const { email, password } = c.req.valid("json");
   const passwordHash = await hashPassword(password);
 
-  const user = db.insert(users).values({
-    id: randomUUID(),
-    email,
-    passwordHash,
-    createdAt: Date.now(),
-  }).onConflictDoNothing({ target: users.email })
+  const user = db
+    .insert(users)
+    .values({
+      id: randomUUID(),
+      email,
+      passwordHash,
+      createdAt: Date.now(),
+    })
+    .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id, email: users.email })
     .get();
 
   if (!user) {
-    return c.json({ error: 'このメールアドレスは登録済みです' }, 409);
+    return c.json({ error: "このメールアドレスは登録済みです" }, 409);
   }
 
   const session = createSession(user.id);
-  setCookie(c, 'session_token', session.token, {
+  setCookie(c, "session_token", session.token, {
     httpOnly: true,
-    sameSite: 'Lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
+    sameSite: "Lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
     expires: new Date(session.expiresAt),
   });
 
   return c.json({ user }, 201);
+});
+
+auth.post("/login", validateCredentials, async (c) => {
+  const { email, password } = c.req.valid("json");
+  const user = db.select().from(users).where(eq(users.email, email)).get();
+
+  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    return c.json({ error: "メールアドレスまたはパスワードが違います" }, 401);
+  }
+
+  // DBにセッションを保存
+  const session = createSession(user.id);
+
+  // Cookieにトークンを保存
+  setCookie(c, "session_token", session.token, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: new Date(session.expiresAt),
+  });
+
+  return c.json({ user: { id: user.id, email: user.email } });
 });
