@@ -88,11 +88,10 @@ curl -i http://127.0.0.1:3000/api/auth/signup \
 
 入力不備は`400`、メールアドレスの重複は`409`を返す。
 重複はDBのユニーク制約と`onConflictDoNothing`で扱う。
-ログイン用のパスワード照合処理はまだ追加していない。
 
 ## 4. セッション発行とCookie
 
-ユーザー登録後、`server/auth.ts`から`server/session.ts`の`createSession`を呼ぶ。
+ユーザー登録・ログイン後、`server/auth.ts`から`server/session.ts`の`createSession`を呼ぶ。
 
 1. ランダムな32バイトを作り、16進数文字列のトークンにする。
 2. トークンをSHA-256でハッシュ化し、ユーザーIDと有効期限と一緒にDBへ保存する。
@@ -125,13 +124,38 @@ curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/signup \
 この段階では発行・保存までを実装している。
 受け取ったCookieから本人を確認するAPIは、後続の段階で追加する。
 
+## 5. ログイン
+
+登録したメールアドレスとパスワードでログインする。
+
+```sh
+curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"taro@example.com","password":"learning-password"}'
+```
+
+`server/auth.ts`の`/login`は次の順で処理する。
+
+1. 登録と共通の`validateCredentials`で入力を確認する。
+2. メールアドレスでユーザーを取得する。
+3. `server/password.ts`の`verifyPassword`で、保存された`passwordHash`を
+   saltとハッシュ値に分割する。入力されたパスワードと保存済みsaltを使い、
+   登録時と同じ設定のscryptで再計算する。
+4. `timingSafeEqual`でハッシュ値を比較する。この関数は、比較処理の時間から
+   一致の度合いを推測されにくくするために使う。
+5. 一致すれば新しいセッションを発行し、CookieとユーザーのID・メールアドレスを返す。
+
+成功時は`200`。ユーザーが存在しない場合もパスワードが違う場合も、
+同じメッセージで`401`を返す。照合に失敗した場合はセッションを作成しない。
+保存済みのパスワードやハッシュ値をレスポンスに含めない。
+
 ## 今後の実装順
 
 1. Honoの起動（実装済み）
 2. SQLiteのusers・sessionsテーブル（実装済み）
 3. パスワードのハッシュ化とユーザー登録（実装済み）
 4. セッション発行とCookie（実装済み）
-5. ログイン
+5. ログイン（実装済み）
 6. セッション検証と本人情報の取得
 7. ログアウト
 8. Reactの画面とAPI通信
