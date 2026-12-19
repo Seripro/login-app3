@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt } from "drizzle-orm";
 import { db } from "./db.js";
-import { sessions } from "./schema.js";
+import { sessions, users } from "./schema.js";
 
 export function createSession(userId: string) {
   const token = randomBytes(32).toString("hex");
@@ -20,4 +21,18 @@ export function createSession(userId: string) {
 
   // トークン自体はDBに保存せず、Cookieに設定するために返す。
   return { token, expiresAt };
+}
+
+export function getSessionUser(token: string) {
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+
+  return db
+    .select({ id: users.id, email: users.email })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(and(
+      eq(sessions.tokenHash, tokenHash),
+      gt(sessions.expiresAt, Date.now()),
+    ))
+    .get();
 }

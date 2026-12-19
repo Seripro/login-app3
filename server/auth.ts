@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { setCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { validator } from "hono/validator";
 import { db } from "./db.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { users } from "./schema.js";
-import { createSession } from "./session.js";
+import { createSession, getSessionUser } from "./session.js";
 
 export const auth = new Hono();
 
@@ -82,4 +82,20 @@ auth.post("/login", validateCredentials, async (c) => {
   });
 
   return c.json({ user: { id: user.id, email: user.email } });
+});
+
+auth.get("/me", (c) => {
+  c.header("Cache-Control", "no-store");
+
+  const token = getCookie(c, "session_token");
+  if (!token) {
+    return c.json({ error: "ログインしてください" }, 401);
+  }
+
+  const user = getSessionUser(token);
+  if (!user) {
+    return c.json({ error: "ログインしてください" }, 401);
+  }
+
+  return c.json({ user });
 });

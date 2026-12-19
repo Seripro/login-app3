@@ -121,8 +121,7 @@ curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/signup \
   -d '{"email":"hanako@example.com","password":"learning-password"}'
 ```
 
-この段階では発行・保存までを実装している。
-受け取ったCookieから本人を確認するAPIは、後続の段階で追加する。
+受け取ったCookieから本人を確認する処理は、後述の`/api/auth/me`で使う。
 
 ## 5. ログイン
 
@@ -149,6 +148,31 @@ curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/login \
 同じメッセージで`401`を返す。照合に失敗した場合はセッションを作成しない。
 保存済みのパスワードやハッシュ値をレスポンスに含めない。
 
+## 6. セッション検証と本人情報の取得
+
+登録またはログインで保存したCookieを付けて、自分のユーザー情報を取得する。
+
+```sh
+curl -i -b /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/me
+```
+
+ブラウザでは、送信条件に合うCookieがリクエストに自動で付く。
+curlでは`-b`でCookieファイルを指定する。
+
+`server/auth.ts`の`/me`から、次の順に読む。
+
+1. `getCookie`で`session_token`を取得する。Cookieがなければ`401`を返す。
+2. `server/session.ts`の`getSessionUser`でトークンをSHA-256でハッシュ化する。
+3. ハッシュが一致し、`expiresAt`が現在時刻より後のセッションを検索する。
+4. `innerJoin`でセッションに対応するユーザーを取得する。
+5. 見つかれば`200`と`{"user":{"id":"...","email":"..."}}`を返す。
+   無効なトークン、期限切れ、削除済みセッションの場合は`401`を返す。
+
+ブラウザがCookieを持っているだけではログイン済みと判断しない。
+Cookieの期限とは別に、サーバー側でもDBの有効期限を確認する。
+`Cache-Control: no-store`を付け、認証結果をキャッシュに保存させない。
+このAPIはセッションの新規発行や有効期限の延長を行わない。
+
 ## 今後の実装順
 
 1. Honoの起動（実装済み）
@@ -156,7 +180,7 @@ curl -i -c /tmp/login-app3-cookies.txt http://127.0.0.1:3000/api/auth/login \
 3. パスワードのハッシュ化とユーザー登録（実装済み）
 4. セッション発行とCookie（実装済み）
 5. ログイン（実装済み）
-6. セッション検証と本人情報の取得
+6. セッション検証と本人情報の取得（実装済み）
 7. ログアウト
 8. Reactの画面とAPI通信
 9. AuthProviderとuseAuthによる状態共有
