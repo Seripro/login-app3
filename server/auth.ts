@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { validator } from "hono/validator";
 import { db } from "./db.js";
@@ -52,11 +52,16 @@ auth.post("/signup", validateCredentials, async (c) => {
 
   const session = createSession(user.id);
   setCookie(c, "session_token", session.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
+    domain: undefined, // Domainを付けず、発行元ホストだけに送信する
     path: "/",
     expires: new Date(session.expiresAt),
+    maxAge: undefined, // 有効期限はExpiresで指定する
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "Lax",
+    priority: "Medium", // ブラウザがCookieを整理する際の優先度
+    partitioned: false, // Partitioned属性を付けない
+    prefix: undefined, // Cookie名に__Host-などの接頭辞を付けない
   });
 
   return c.json({ user }, 201);
@@ -75,11 +80,16 @@ auth.post("/login", validateCredentials, async (c) => {
 
   // Cookieにトークンを保存
   setCookie(c, "session_token", session.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
+    domain: undefined, // Domainを付けず、発行元ホストだけに送信する
     path: "/",
     expires: new Date(session.expiresAt),
+    maxAge: undefined, // 有効期限はExpiresで指定する
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "Lax",
+    priority: "Medium", // ブラウザがCookieを整理する際の優先度
+    partitioned: false, // Partitioned属性を付けない
+    prefix: undefined, // Cookie名に__Host-などの接頭辞を付けない
   });
 
   return c.json({ user: { id: user.id, email: user.email } });
@@ -109,11 +119,18 @@ auth.post("/logout", csrf(), (c) => {
     deleteSession(token);
   }
 
-  deleteCookie(c, "session_token", {
-    httpOnly: true,
-    sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
+  // 同じ名前・ホスト・パスのCookieを、有効期限切れにして削除する。
+  setCookie(c, "session_token", "", {
+    domain: undefined,
     path: "/",
+    expires: new Date(0),
+    maxAge: 0, // 即座に削除する（Expiresより優先される）
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "Lax",
+    priority: "Medium",
+    partitioned: false,
+    prefix: undefined,
   });
 
   return c.body(null, 204);
